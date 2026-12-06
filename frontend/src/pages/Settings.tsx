@@ -218,7 +218,7 @@ function Settings() {
                     FastAPI Server
                   </p>
                   <p className="text-sm text-slate-400 mt-2 break-all">
-                    http://127.0.0.1:8000
+                    https://wattwise-backend-fxpj.onrender.com
                   </p>
                 </div>
 
