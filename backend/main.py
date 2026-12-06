@@ -20,7 +20,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 MODEL_PATH = BASE_DIR / "models" / "random_forest_model.pkl"
 FEATURE_PATH = BASE_DIR / "models" / "model_features.pkl"
-DATASET_PATH = BASE_DIR / "dataset" / "household_power_consumption.txt"
+DATASET_PATH = BASE_DIR / "dataset" / "processed_hourly_data.csv"
 
 
 # =========================================
@@ -71,64 +71,35 @@ def load_model():
 # LOAD AND PREPARE DATASET
 # =========================================
 
+
 @lru_cache(maxsize=1)
 def load_energy_data():
 
     if not DATASET_PATH.exists():
-        raise FileNotFoundError("Electricity dataset not found.")
+        raise FileNotFoundError("Processed electricity dataset not found.")
 
-    df = pd.read_csv(
-        DATASET_PATH,
-        sep=";",
-        na_values=["?"],
-        low_memory=False
-    )
+    df = pd.read_csv(DATASET_PATH)
 
-    df["Global_active_power"] = pd.to_numeric(
-        df["Global_active_power"],
-        errors="coerce"
-    )
+    df["datetime"] = pd.to_datetime(df["datetime"], errors="coerce")
 
-    df["datetime"] = pd.to_datetime(
-        df["Date"] + " " + df["Time"],
-        format="%d/%m/%Y %H:%M:%S",
-        errors="coerce"
-    )
+    numeric_columns = [
+        "energy_kwh",
+        "hour",
+        "day_of_week",
+        "month",
+        "is_weekend",
+        "previous_hour",
+        "previous_day",
+        "rolling_mean_24"
+    ]
 
-    df = df.dropna(subset=["datetime"])
+    for column in numeric_columns:
+        df[column] = pd.to_numeric(df[column], errors="coerce")
 
-    minute_data = (
-        df[["datetime", "Global_active_power"]]
-        .set_index("datetime")
-        .sort_index()
-    )
+    df = df.dropna(subset=["datetime", "energy_kwh"])
+    df = df.sort_values("datetime").set_index("datetime")
 
-    hourly_power = minute_data["Global_active_power"].resample("h").mean()
-    hourly_count = minute_data["Global_active_power"].resample("h").count()
-
-    hourly_power = hourly_power.where(hourly_count >= 45)
-
-    hourly_df = pd.DataFrame({
-        "energy_kwh": hourly_power
-    })
-
-    hourly_df["hour"] = hourly_df.index.hour
-    hourly_df["day_of_week"] = hourly_df.index.dayofweek
-    hourly_df["month"] = hourly_df.index.month
-
-    hourly_df["is_weekend"] = (
-        hourly_df["day_of_week"] >= 5
-    ).astype(int)
-
-    hourly_df["previous_hour"] = hourly_df["energy_kwh"].shift(1)
-    hourly_df["previous_day"] = hourly_df["energy_kwh"].shift(24)
-
-    hourly_df["rolling_mean_24"] = (
-        hourly_df["energy_kwh"]
-        .shift(1)
-        .rolling(window=24)
-        .mean()
-    )
+    hourly_df = df.copy()
 
     hourly_df["hour_sin"] = np.sin(
         2 * np.pi * hourly_df["hour"] / 24
